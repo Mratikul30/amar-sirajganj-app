@@ -24,8 +24,6 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.ModeComment
 import androidx.compose.material.icons.rounded.Share
@@ -55,6 +53,7 @@ import com.example.data.model.CommunityPost
 import com.example.ui.components.DirectorySkeletonList
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.OfficialAppLogoCircle
+import com.example.ui.components.ThumbsUpLikeButton
 import com.example.ui.components.UpazilaTag
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.VerificationBadge
@@ -355,28 +354,12 @@ private fun CommunityPostCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(
+                ThumbsUpLikeButton(
+                    isLiked = isLiked,
+                    likeCount = likeCount,
                     onClick = onToggleLike,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("like_post_${post.id}")
-                ) {
-                    Icon(
-                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = s.likeButton,
-                        tint = if (isLiked) EmergencyRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (likeCount > 0) "$likeCount" else s.likeButton,
-                        color = if (isLiked) EmergencyRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isLiked) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
+                    modifier = Modifier.testTag("like_post_${post.id}")
+                )
 
                 TextButton(
                     onClick = onOpenComments,
@@ -552,3 +535,53 @@ internal fun formatCommunityDate(raw: String): String {
     }
     return trimmed.take(10)
 }
+
+internal fun formatRelativeBengaliTime(raw: String, isBangla: Boolean = true): String {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank() || trimmed.equals("null", ignoreCase = true)) {
+        return if (isBangla) "এইমাত্র" else "Just now"
+    }
+    if (!trimmed.contains("T") || trimmed.length < 10) return trimmed
+
+    val normalized = trimmed.replace(Regex("\\.(\\d{3})\\d+"), ".$1")
+        .replace(Regex("(\\+\\d{2}):(\\d{2})$"), "$1$2")
+        .replace(Regex("(-\\d{2}):(\\d{2})$"), "$1$2")
+
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+        "yyyy-MM-dd'T'HH:mm:ssZ",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'"
+    )
+    for (pattern in patterns) {
+        try {
+            val parser = SimpleDateFormat(pattern, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val parsed: Date = parser.parse(normalized) ?: continue
+            val diffMs = (System.currentTimeMillis() - parsed.time).coerceAtLeast(0L)
+            val minutes = diffMs / 60_000L
+            val hours = minutes / 60L
+            val days = hours / 24L
+            return when {
+                minutes < 1 -> if (isBangla) "এইমাত্র" else "Just now"
+                minutes < 60 -> if (isBangla) "${toBengaliDigits(minutes)} মি. আগে" else "${minutes}m ago"
+                hours < 24 -> if (isBangla) "${toBengaliDigits(hours)} ঘণ্টা আগে" else "${hours}h ago"
+                days == 1L -> if (isBangla) "গতকাল" else "Yesterday"
+                days < 7 -> if (isBangla) "${toBengaliDigits(days)} দিন আগে" else "${days}d ago"
+                else -> formatCommunityDate(raw)
+            }
+        } catch (_: Exception) {
+            // Try next pattern
+        }
+    }
+    return formatCommunityDate(raw)
+}
+
+private fun toBengaliDigits(number: Long): String {
+    val bnDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+    return number.toString().map { ch ->
+        if (ch in '0'..'9') bnDigits[ch - '0'] else ch
+    }.joinToString("")
+}
+

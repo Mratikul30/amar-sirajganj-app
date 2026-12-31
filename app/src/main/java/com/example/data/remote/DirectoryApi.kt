@@ -75,7 +75,14 @@ class DirectoryApi(
         val transportRes = supabase.fetchTable("transport_schedules", "select=*&order=is_verified.desc", token)
         val placesRes = supabase.fetchTable("heritage_places", "select=*&order=is_verified.desc", token)
         val slidesRes = supabase.fetchTable("hero_slides", "select=*&order=sort_order.asc", token)
-        val sportsRes = supabase.fetchTable("sports_events", "select=*&order=is_verified.desc,created_at.desc", token)
+        val sportsRes = supabase.fetchTable(
+            "sports_events",
+            "select=id,user_id,sport_type,tournament_title,match_teams,upazila,venue,event_date,event_time,poster_url,status,result_text,is_verified,is_hidden,created_at&is_hidden=eq.false&order=is_verified.desc,created_at.desc",
+            token
+        ).let { res ->
+            if (res.isSuccess) res
+            else supabase.fetchTable("sports_events", "select=*&order=is_verified.desc,created_at.desc", token)
+        }
         val postsRes = supabase.fetchTable("community_posts", "select=*&is_hidden=eq.false&order=created_at.desc", token)
         val reviewsRes = supabase.fetchTable("item_reviews", "select=*&order=created_at.desc", token)
         val pendingRes = supabase.fetchTable("submissions", "select=*&is_verified=eq.false", token)
@@ -301,19 +308,26 @@ class DirectoryApi(
     // Sports & Tournaments (Instant publish for logged-in organizers)
     suspend fun publishSportsEvent(event: SportsEvent, accessToken: String): Result<Unit> {
         if (!supabase.isConfigured || accessToken.isBlank()) return Result.success(Unit)
+        val combinedTeams = event.matchTeams.trim().ifBlank {
+            listOf(event.teamA.trim(), event.teamB.trim())
+                .filter { it.isNotBlank() }
+                .joinToString(" বনাম ")
+        }
+        val dateVal = event.eventDate.trim().ifBlank { event.matchDateTime.trim() }
         val payload = JSONObject()
-            .put("title", event.title)
+            .put("user_id", event.organizerUserId.ifBlank { JSONObject.NULL })
             .put("sport_type", event.sportType.name)
-            .put("status", event.status.name)
-            .put("team_a", event.teamA)
-            .put("team_b", event.teamB)
-            .put("venue", event.venue)
+            .put("tournament_title", event.title)
+            .put("match_teams", combinedTeams)
             .put("upazila", event.upazila)
-            .put("match_date_time", event.matchDateTime)
-            .put("score_or_result", event.scoreOrResult)
+            .put("venue", event.venue)
+            .put("event_date", dateVal)
+            .put("event_time", event.eventTime.trim())
             .put("poster_url", event.posterUrl ?: JSONObject.NULL)
-            .put("organizer_user_id", event.organizerUserId)
+            .put("status", event.status.name)
+            .put("result_text", event.scoreOrResult)
             .put("is_verified", event.isVerified)
+            .put("is_hidden", event.isHidden)
         return supabase.insertRow("sports_events", payload, accessToken)
     }
 
@@ -326,7 +340,7 @@ class DirectoryApi(
         if (!supabase.isConfigured || accessToken.isBlank()) return Result.success(Unit)
         val payload = JSONObject()
             .put("status", status.name)
-            .put("score_or_result", scoreOrResult)
+            .put("result_text", scoreOrResult)
         return supabase.updateRow("sports_events", id, payload, accessToken)
     }
 
@@ -390,15 +404,19 @@ class DirectoryApi(
         if (!supabase.isConfigured || accessToken.isBlank()) {
             return Result.failure(IllegalStateException("লগইন করে চেষ্টা করুন"))
         }
-        val payload = JSONObject()
+        val basePayload = JSONObject()
             .put("post_id", comment.postId)
             .put("user_id", comment.userId)
             .put("author_name", comment.authorName)
-            .put("comment", comment.comment)
         if (!comment.parentCommentId.isNullOrBlank()) {
-            payload.put("parent_comment_id", comment.parentCommentId)
+            basePayload.put("parent_comment_id", comment.parentCommentId)
         }
-        return supabase.insertRow("post_comments", payload, accessToken)
+        val bodyPayload = JSONObject(basePayload.toString()).put("body", comment.comment)
+        val firstTry = supabase.insertRow("post_comments", bodyPayload, accessToken)
+        if (firstTry.isSuccess) return firstTry
+
+        val commentPayload = JSONObject(basePayload.toString()).put("comment", comment.comment)
+        return supabase.insertRow("post_comments", commentPayload, accessToken)
     }
 
     suspend fun addPostLike(postId: String, userId: String, accessToken: String): Result<Unit> {
@@ -521,26 +539,63 @@ class DirectoryApi(
     }
 
     private fun parseSportsEvents(array: JSONArray): List<SportsEvent> = buildList {
+        val teamSeparatorRegex = Regex("\\s+(?:বনাম|v/s|V/S|vs\\.?|VS\\.?|Vs\\.?|-)\\s+")
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
+            val isHidden = if (o.has("is_hidden") && !o.isNull("is_hidden")) {
+                o.optBoolean("is_hidden", false)
+            } else false
+            if (isHidden) continue
+
+            val tournamentTitle = o.safeString("tournament_title", "title", "match_title", "name")
+            val matchTeams = o.safeString("match_teams")
+            var teamA = ""
+            var teamB = ""
+            if (matchTeams.isNotBlank()) {
+                val parts = teamSeparatorRegex.split(matchTeams, limit = 2)
+                if (parts.size == 2) {
+                    teamA = parts[0].trim()
+                    teamB = parts[1].trim()
+                }
+            } else {
+                teamA = o.safeString("team_a", "team_1", "team1", "home_team")
+                teamB = o.safeString("team_b", "team_2", "team2", "away_team")
+            }
+
+            val eventDate = o.safeString("event_date", "match_date", "date")
+            val eventTime = o.safeString("event_time", "start_time")
+            val combinedDateTime = listOf(eventDate, eventTime)
+                .filter { it.isNotBlank() }
+                .joinToString(" • ")
+                .ifBlank { o.safeString("match_date_time") }
+
+            val resultText = o.safeString("result_text", "score_or_result", "score", "result")
+            val effectiveMatchTeams = matchTeams.ifBlank {
+                if (teamA.isNotBlank() && teamB.isNotBlank()) "$teamA বনাম $teamB" else ""
+            }
+
             add(
                 SportsEvent(
-                    id = o.optString("id"),
-                    title = o.optString("title"),
-                    sportType = runCatching { SportType.valueOf(o.optString("sport_type")) }
+                    id = o.safeString("id").ifBlank { "sp-$i" },
+                    title = tournamentTitle,
+                    sportType = runCatching { SportType.valueOf(o.safeString("sport_type").uppercase()) }
                         .getOrDefault(SportType.FOOTBALL),
-                    status = runCatching { MatchStatus.valueOf(o.optString("status")) }
+                    status = runCatching { MatchStatus.valueOf(o.safeString("status").uppercase()) }
                         .getOrDefault(MatchStatus.UPCOMING),
-                    teamA = o.optString("team_a"),
-                    teamB = o.optString("team_b"),
-                    venue = o.optString("venue"),
-                    upazila = o.optString("upazila", "সিরাজগঞ্জ সদর"),
-                    matchDateTime = o.optString("match_date_time"),
-                    scoreOrResult = o.optString("score_or_result"),
-                    posterUrl = o.optString("poster_url").takeIf { it.isNotBlank() && it != "null" },
-                    organizerUserId = o.optString("organizer_user_id"),
+                    teamA = teamA,
+                    teamB = teamB,
+                    venue = o.safeString("venue", "location", "ground"),
+                    upazila = o.safeString("upazila").ifBlank { "সিরাজগঞ্জ সদর" },
+                    matchDateTime = combinedDateTime,
+                    scoreOrResult = resultText,
+                    posterUrl = o.safeNullableString("poster_url", "image_url"),
+                    organizerUserId = o.safeString("user_id", "organizer_user_id"),
                     isVerified = o.optBoolean("is_verified", false),
-                    isDemo = false
+                    isDemo = false,
+                    matchTeams = effectiveMatchTeams,
+                    eventDate = eventDate,
+                    eventTime = eventTime,
+                    isHidden = false
                 )
             )
         }
@@ -700,7 +755,7 @@ class DirectoryApi(
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
             val postId = o.safeString("post_id")
-            val body = o.safeString("comment", "body", "content")
+            val body = o.safeString("body", "content", "comment")
             if (postId.isBlank() || body.isBlank()) continue
             add(
                 PostComment(

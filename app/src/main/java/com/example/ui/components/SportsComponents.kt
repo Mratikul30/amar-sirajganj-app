@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,6 +80,7 @@ import com.example.data.model.SirajganjConstants
 import com.example.data.model.SportType
 import com.example.data.model.SportsEvent
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.screens.formatCommunityDate
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.EmeraldSuccessSoft
 import com.example.ui.theme.EmergencyRed
@@ -107,6 +109,35 @@ fun SportsMatchCard(
 ) {
     val s = LocalAppStrings.current
     val hasPoster = !event.posterUrl.isNullOrBlank() || !event.localDrawableKey.isNullOrBlank()
+    val tournamentTitle = event.title.trim().takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+    val rawMatchTeams = event.matchTeams.trim().takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+    val (parsedTeamA, parsedTeamB) = remember(event.teamA, event.teamB, rawMatchTeams) {
+        val a = event.teamA.trim().takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+        val b = event.teamB.trim().takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+        if (a.isNotBlank() && b.isNotBlank()) {
+            a to b
+        } else if (rawMatchTeams.isNotBlank()) {
+            val splitMatch = Regex("\\s+(?:বনাম|v/s|V/S|vs\\.?|VS\\.?|Vs\\.?|-)\\s+")
+                .split(rawMatchTeams, limit = 2)
+            if (splitMatch.size == 2) {
+                splitMatch[0].trim() to splitMatch[1].trim()
+            } else {
+                "" to ""
+            }
+        } else {
+            "" to ""
+        }
+    }
+    val hasBothTeams = parsedTeamA.isNotBlank() && parsedTeamB.isNotBlank()
+    val displayDate = remember(event.eventDate, event.eventTime, event.matchDateTime) {
+        val d = event.eventDate.trim().takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+            .let { if (it.isNotBlank()) formatCommunityDate(it) else "" }
+        val t = event.eventTime.trim().takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+        val combined = listOf(d, t).filter { it.isNotBlank() }.joinToString(" • ")
+        combined.ifBlank { formatCommunityDate(event.matchDateTime) }
+    }
+    val cleanVenue = event.venue.trim().takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+    val cleanResult = event.scoreOrResult.trim().takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -187,63 +218,84 @@ fun SportsMatchCard(
                     }
                 }
 
-                Text(
-                    text = event.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                if (tournamentTitle.isNotBlank()) {
+                    Text(
+                        text = tournamentTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
 
-                // Team A vs Team B Matchup Box
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                // Matchup Box: real Team A vs Team B, or full match_teams centered cleanly
+                if (hasBothTeams) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = event.teamA,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Start,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                            modifier = Modifier.padding(horizontal = 8.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "VS",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = parsedTeamA,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Start,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    text = "VS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            Text(
+                                text = parsedTeamB,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f)
                             )
                         }
+                    }
+                } else if (rawMatchTeams.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
-                            text = event.teamB,
+                            text = rawMatchTeams,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.weight(1f)
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                         )
                     }
                 }
 
-                if (event.scoreOrResult.isNotBlank()) {
+                if (cleanResult.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (event.status == MatchStatus.LIVE) EmergencyRedSoft else EmeraldSuccessSoft,
@@ -261,7 +313,7 @@ fun SportsMatchCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = event.scoreOrResult,
+                                text = cleanResult,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = if (event.status == MatchStatus.LIVE) EmergencyRed else EmeraldSuccess
@@ -282,30 +334,34 @@ fun SportsMatchCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = event.venue,
+                            text = cleanVenue.ifBlank { s.upazilaName(event.upazila) },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         UpazilaTag(s.upazilaName(event.upazila))
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CalendarMonth,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = event.matchDateTime,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    if (displayDate.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = displayDate,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+                            )
+                        }
                     }
                 }
 
@@ -319,28 +375,42 @@ fun SportsMatchCard(
                             OutlinedButton(
                                 onClick = onEdit,
                                 shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .testTag("sports_edit_${event.id}")
                             ) {
                                 Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(s.editScoreButton, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = s.editScoreButton,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Visible
+                                )
                             }
                         }
                         if (onShare != null) {
                             OutlinedButton(
                                 onClick = onShare,
                                 shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                 modifier = Modifier
-                                    .let { if (!canEdit) it.weight(1f) else it }
+                                    .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .testTag("sports_share_${event.id}")
                             ) {
                                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(s.shareButton, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = s.shareButton,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                         if (showAdminDelete) {

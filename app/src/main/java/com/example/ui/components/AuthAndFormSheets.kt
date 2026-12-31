@@ -159,15 +159,7 @@ fun AuthDialog(
                     }
                 }
 
-                if (isLiveBackend) {
-                    OutlinedButton(
-                        onClick = onGoogleOAuthClick,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("auth_google_button")
-                    ) {
-                        Text(s.googleContinueButton)
-                    }
-                } else {
+                if (!isLiveBackend) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = HeritageAmberSoft,

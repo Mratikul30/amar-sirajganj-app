@@ -85,10 +85,13 @@ import androidx.compose.foundation.layout.Arrangement
 import com.example.data.model.BloodDonor
 import com.example.data.model.CommunityPost
 import com.example.data.model.SportsEvent
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.ui.util.dialPhoneNumber
 import com.example.ui.util.openExternalUrl
 import com.example.ui.util.openWhatsApp
+import com.example.ui.util.sharePostWithImage
 import com.example.ui.util.shareText
+import kotlinx.coroutines.launch
 
 private enum class AppLaunchRoute {
     SPLASH,
@@ -104,15 +107,23 @@ fun AmarSirajganjApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val appStrings = remember(uiState.language) { stringsFor(uiState.language) }
     var currentRoute by remember { mutableStateOf(AppLaunchRoute.SPLASH) }
+    val coroutineScope = rememberCoroutineScope()
 
-    val shareCommunityPost: (CommunityPost) -> Unit = remember(context) {
+    val shareCommunityPost: (CommunityPost) -> Unit = remember(context, coroutineScope) {
         { post ->
             val parts = buildList {
-                post.title.takeIf { it.isNotBlank() }?.let { add(it) }
-                post.content.takeIf { it.isNotBlank() }?.let { add(it) }
+                post.title.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.let { add(it) }
+                post.content.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.let { add(it) }
                 post.upazila.takeIf { it.isNotBlank() }?.let { add("📍 $it") }
             }
-            shareText(context, parts.joinToString("\n\n"))
+            val bodyText = parts.joinToString("\n\n")
+            coroutineScope.launch {
+                sharePostWithImage(
+                    context = context,
+                    text = bodyText,
+                    imageUrl = post.photoUrl
+                )
+            }
         }
     }
 
@@ -463,6 +474,9 @@ fun AmarSirajganjApp(
                                 isLoading = uiState.isLoadingComments,
                                 isSubmitting = uiState.isSubmittingComment,
                                 profilesById = uiState.profilesById,
+                                currentUserName = uiState.session?.displayName.orEmpty(),
+                                currentUserAvatarUrl = uiState.session?.avatarUrl,
+                                isCurrentUserAdmin = uiState.isAdmin,
                                 onDismiss = viewModel::dismissCommentsSheet,
                                 onRequestLogin = viewModel::openAuthDialog,
                                 onSubmitComment = viewModel::submitPostComment

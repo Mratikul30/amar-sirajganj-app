@@ -271,7 +271,11 @@ data class SportsEvent(
     val localDrawableKey: String? = null,
     val organizerUserId: String = "",
     val isVerified: Boolean = false,
-    val isDemo: Boolean = true
+    val isDemo: Boolean = true,
+    val matchTeams: String = "",
+    val eventDate: String = "",
+    val eventTime: String = "",
+    val isHidden: Boolean = false
 )
 
 enum class SubmissionCategory(val labelBn: String) {

@@ -24,8 +24,6 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.ModeComment
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -107,6 +105,7 @@ fun NoticesBannerSection(
             .testTag("home_notices_section"),
         shape = RoundedCornerShape(16.dp),
         color = cardBg,
+        contentColor = titleColor,
         border = BorderStroke(1.dp, borderColor)
     ) {
         Column(
@@ -351,26 +350,12 @@ fun PostDetailSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(
+                ThumbsUpLikeButton(
+                    isLiked = isLiked,
+                    likeCount = likeCount,
                     onClick = onToggleLike,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("post_detail_like_${post.id}")
-                ) {
-                    Icon(
-                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = s.likeButton,
-                        tint = if (isLiked) EmergencyRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = if (likeCount > 0) "$likeCount" else s.likeButton,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isLiked) EmergencyRed else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                    modifier = Modifier.testTag("post_detail_like_${post.id}")
+                )
 
                 TextButton(
                     onClick = onOpenComments,

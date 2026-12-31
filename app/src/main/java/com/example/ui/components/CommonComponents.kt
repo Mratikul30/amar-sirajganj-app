@@ -2,10 +2,16 @@ package com.example.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.scale
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
@@ -38,6 +45,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -757,3 +765,64 @@ fun DirectorySkeletonList(count: Int = 4, modifier: Modifier = Modifier) {
         }
     }
 }
+
+val FacebookLikeBlue = Color(0xFF1877F2)
+
+@Composable
+fun ThumbsUpLikeButton(
+    isLiked: Boolean,
+    likeCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val s = LocalAppStrings.current
+    var bounced by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (bounced) 1.28f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "thumb_like_bounce"
+    )
+    LaunchedEffect(bounced) {
+        if (bounced) {
+            delay(150)
+            bounced = false
+        }
+    }
+
+    val activeColor = if (isLiked) FacebookLikeBlue else MaterialTheme.colorScheme.onSurfaceVariant
+    val labelText = if (likeCount > 0) "$likeCount" else s.likeButton
+
+    androidx.compose.material3.TextButton(
+        onClick = {
+            bounced = true
+            onClick()
+        },
+        contentPadding = PaddingValues(
+            horizontal = if (compact) 6.dp else 8.dp,
+            vertical = if (compact) 2.dp else 4.dp
+        ),
+        modifier = modifier.heightIn(min = 48.dp)
+    ) {
+        Icon(
+            imageVector = if (isLiked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
+            contentDescription = s.likeButton,
+            tint = activeColor,
+            modifier = Modifier
+                .size(if (compact) 15.dp else 18.dp)
+                .scale(scale)
+        )
+        Spacer(modifier = Modifier.width(if (compact) 3.dp else 5.dp))
+        Text(
+            text = labelText,
+            color = activeColor,
+            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+            fontWeight = if (isLiked) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+

@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -44,8 +47,20 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Prepare APK file
+        run: cp app/build/outputs/apk/debug/*.apk Amar-Sirajganj.apk
+
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Amar Sirajganj v1.0.0
+          body: "আমার সিরাজগঞ্জ — প্রথম অফিশিয়াল Android অ্যাপ (v1.0.0)"
+          files: Amar-Sirajganj.apk
+          make_latest: "true"
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: amar-sirajganj-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: Amar-Sirajganj.apk

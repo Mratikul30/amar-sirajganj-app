@@ -67,6 +67,7 @@ import com.example.ui.components.PostDetailSheet
 import com.example.ui.components.SportsEventFormSheet
 import com.example.ui.components.StickyDirectoryHeader
 import com.example.ui.components.SubmitServiceSheet
+import com.example.ui.components.UserProfileSheet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -318,7 +319,8 @@ fun AmarSirajganjApp(
                                         onToggleLike = viewModel::togglePostLike,
                                         onToggleSave = viewModel::toggleSavePost,
                                         onSharePost = shareCommunityPost,
-                                        onMessageAuthor = viewModel::openChatWith
+                                        onMessageAuthor = viewModel::openChatWith,
+                                        onOpenAuthorProfile = viewModel::openUserProfile
                                     )
 
                                     BottomNavDestination.BLOOD -> BloodDonorScreen(
@@ -474,12 +476,37 @@ fun AmarSirajganjApp(
                                 isLoading = uiState.isLoadingComments,
                                 isSubmitting = uiState.isSubmittingComment,
                                 profilesById = uiState.profilesById,
+                                currentUserId = uiState.session?.id.orEmpty(),
                                 currentUserName = uiState.session?.displayName.orEmpty(),
                                 currentUserAvatarUrl = uiState.session?.avatarUrl,
                                 isCurrentUserAdmin = uiState.isAdmin,
                                 onDismiss = viewModel::dismissCommentsSheet,
                                 onRequestLogin = viewModel::openAuthDialog,
-                                onSubmitComment = viewModel::submitPostComment
+                                onSubmitComment = viewModel::submitPostComment,
+                                onOpenAuthorProfile = { target ->
+                                    viewModel.openUserProfile(target)
+                                },
+                                onMessageAuthor = { target ->
+                                    viewModel.dismissCommentsSheet()
+                                    viewModel.openChatWith(target)
+                                }
+                            )
+                        }
+
+                        uiState.activeUserProfile?.let { target ->
+                            val isOfficialProfile = target.userId == com.example.data.model.SirajganjConstants.OFFICIAL_ADMIN_USER_ID ||
+                                uiState.isAdminUser(target.userId)
+                            val profileBio = uiState.profilesById[target.userId]?.bio
+                            UserProfileSheet(
+                                target = target,
+                                isOfficial = isOfficialProfile,
+                                bio = profileBio,
+                                onDismiss = viewModel::dismissUserProfile,
+                                onMessageClick = {
+                                    viewModel.dismissUserProfile()
+                                    viewModel.dismissCommentsSheet()
+                                    viewModel.openChatWith(target)
+                                }
                             )
                         }
 

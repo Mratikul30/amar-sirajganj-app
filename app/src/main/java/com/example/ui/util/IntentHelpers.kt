@@ -79,7 +79,7 @@ fun openWhatsApp(context: Context, whatsappNumber: String?, fallbackPhone: Strin
     openExternalUrl(context, "https://wa.me/$formatted")
 }
 
-const val APP_DOWNLOAD_URL = "https://github.com/Mratikul30/amar-sirajganj-app/releases/latest"
+const val APP_DOWNLOAD_URL = "https://amar-sirajganj.vercel.app"
 
 const val SHARE_FOOTER_BN =
     "\n\n— আমার সিরাজগঞ্জ অ্যাপ থেকে শেয়ার করা হয়েছে\n📲 অ্যাপ ডাউনলোড করুন: $APP_DOWNLOAD_URL"

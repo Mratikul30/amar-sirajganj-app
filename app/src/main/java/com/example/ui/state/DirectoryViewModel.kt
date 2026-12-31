@@ -100,6 +100,7 @@ data class DirectoryUiState(
     val postLikesByPost: Map<String, Set<String>> = emptyMap(),
     val savedPostIds: Set<String> = emptySet(),
     val activePostDetail: CommunityPost? = null,
+    val activeUserProfile: ChatPartnerTarget? = null,
     val activeCommentsPost: CommunityPost? = null,
     val isLoadingComments: Boolean = false,
     val isSubmittingComment: Boolean = false,
@@ -1177,36 +1178,91 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                     context = getApplication<Application>().applicationContext,
                     uri = photoUri
                 )
-                compressed.onSuccess { result ->
-                    compressionNote = " (${result.width}x${result.height}, ${result.sizeKb}KB)"
-                    if (api.isLiveBackendConnected && session.accessToken.isNotBlank()) {
-                        val objectPath = "${session.id}/${System.currentTimeMillis()}.jpg"
-                        finalPhotoUrl = api.uploadPostImage(objectPath, result.bytes, session.accessToken)
-                            .getOrNull() ?: photoUri.toString()
-                    } else {
-                        finalPhotoUrl = photoUri.toString()
+                val compressedResult = compressed.getOrNull()
+                if (compressedResult == null) {
+                    val errDetail = compressed.exceptionOrNull()?.message.orEmpty()
+                    _uiState.update {
+                        it.copy(
+                            isPublishingPost = false,
+                            snackbarMessage = if (it.language == AppLanguage.BN) {
+                                "ছবি প্রসেস করা যায়নি। অনুগ্রহ করে অন্য ছবি বেছে নিন। ${errDetail}".trim()
+                            } else {
+                                "Could not process selected photo. ${errDetail}".trim()
+                            }
+                        )
                     }
-                }.onFailure {
-                    finalPhotoUrl = photoUri.toString()
+                    return@launch
+                }
+
+                compressionNote = " (${compressedResult.width}x${compressedResult.height}, ${compressedResult.sizeKb}KB)"
+                if (api.isLiveBackendConnected && session.accessToken.isNotBlank()) {
+                    val objectPath = "community/${session.id}/${System.currentTimeMillis()}.jpg"
+                    val uploadRes = api.uploadPostImage(objectPath, compressedResult.bytes, session.accessToken)
+                    if (uploadRes.isFailure) {
+                        val errMsg = uploadRes.exceptionOrNull()?.message.orEmpty()
+                        _uiState.update {
+                            it.copy(
+                                isPublishingPost = false,
+                                snackbarMessage = if (it.language == AppLanguage.BN) {
+                                    "ছবি আপলোড করা যায়নি। পোস্ট বাতিল হয়েছে। $errMsg".trim()
+                                } else {
+                                    "Photo upload failed. Post not published. $errMsg".trim()
+                                }
+                            )
+                        }
+                        return@launch
+                    }
+                    finalPhotoUrl = uploadRes.getOrNull()
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isPublishingPost = false,
+                            snackbarMessage = if (it.language == AppLanguage.BN) {
+                                "ছবি আপলোড করতে অনুগ্রহ করে লগইন করুন।"
+                            } else {
+                                "Please sign in to upload photos."
+                            }
+                        )
+                    }
+                    return@launch
                 }
             }
 
+            val isAdminPost = session.role == UserRole.ADMIN ||
+                session.id == SirajganjConstants.OFFICIAL_ADMIN_USER_ID
+            val postAuthorName = if (isAdminPost) "আমার সিরাজগঞ্জ" else session.displayName
             val post = CommunityPost(
                 id = "cp-${UUID.randomUUID().toString().take(8)}",
                 userId = session.id,
-                authorName = session.displayName,
+                authorName = postAuthorName,
                 upazila = upazila,
                 title = title.trim(),
                 content = content.trim(),
                 photoUrl = finalPhotoUrl,
-                avatarUrl = session.avatarUrl,
-                createdAt = if (_uiState.value.language == AppLanguage.BN) "এইমাত্র" else "Just now",
+                avatarUrl = if (isAdminPost) null else session.avatarUrl,
+                createdAt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }.format(java.util.Date()),
                 reportCount = 0,
                 isHidden = false,
-                isDemo = session.isDemoSession || !api.isLiveBackendConnected
+                isDemo = false
             )
 
-            api.publishCommunityPost(post, session.accessToken)
+            val publishRes = api.publishCommunityPost(post, session.accessToken)
+            if (publishRes.isFailure) {
+                val errMsg = publishRes.exceptionOrNull()?.message.orEmpty()
+                _uiState.update {
+                    it.copy(
+                        isPublishingPost = false,
+                        snackbarMessage = if (it.language == AppLanguage.BN) {
+                            "পোস্ট প্রকাশ করা যায়নি: $errMsg"
+                        } else {
+                            "Could not publish post: $errMsg"
+                        }
+                    )
+                }
+                return@launch
+            }
 
             _uiState.update { current ->
                 current.copy(
@@ -1249,6 +1305,20 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(activePostDetail = null) }
     }
 
+    fun openUserProfile(target: ChatPartnerTarget) {
+        if (target.userId.isBlank()) return
+        val isOfficial = target.userId == SirajganjConstants.OFFICIAL_ADMIN_USER_ID ||
+            _uiState.value.isAdminUser(target.userId)
+        val normalized = if (isOfficial) {
+            target.copy(name = "আমার সিরাজগঞ্জ", avatarUrl = null)
+        } else target
+        _uiState.update { it.copy(activeUserProfile = normalized) }
+    }
+
+    fun dismissUserProfile() {
+        _uiState.update { it.copy(activeUserProfile = null) }
+    }
+
     fun dismissCommentsSheet() {
         _uiState.update { it.copy(activeCommentsPost = null, isLoadingComments = false) }
     }
@@ -1260,7 +1330,8 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
         if (clean.isEmpty()) return
 
         // Admin comments/replies automatically post under official "আমার সিরাজগঞ্জ" identity
-        val isAdminComment = session.role == UserRole.ADMIN
+        val isAdminComment = session.role == UserRole.ADMIN ||
+            session.id == SirajganjConstants.OFFICIAL_ADMIN_USER_ID
         val effectiveAuthorName = if (isAdminComment) "আমার সিরাজগঞ্জ" else session.displayName
         val effectiveAvatarUrl = if (isAdminComment) null else session.avatarUrl
 
@@ -1300,14 +1371,15 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                     _uiState.update { it.copy(isSubmittingComment = false) }
                 }
             } else {
+                val errMsg = res.exceptionOrNull()?.message.orEmpty()
                 _uiState.update { current ->
                     current.copy(
                         isSubmittingComment = false,
                         postComments = current.postComments.filterNot { it.id == tempId },
                         snackbarMessage = if (current.language == AppLanguage.BN) {
-                            "কমেন্ট পোস্ট করা যায়নি"
+                            if (errMsg.isNotBlank()) errMsg else "কমেন্ট পোস্ট করা যায়নি"
                         } else {
-                            "Could not post comment"
+                            if (errMsg.isNotBlank()) errMsg else "Could not post comment"
                         }
                     )
                 }
@@ -1346,6 +1418,7 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                 api.addPostLike(postId, session.id, session.accessToken)
             }
             if (result.isFailure) {
+                val errMsg = result.exceptionOrNull()?.message.orEmpty()
                 _uiState.update { current ->
                     val reverted = if (wasLiked) {
                         (current.postLikesByPost[postId] ?: emptySet()) + session.id
@@ -1355,9 +1428,9 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                     current.copy(
                         postLikesByPost = current.postLikesByPost + (postId to reverted),
                         snackbarMessage = if (current.language == AppLanguage.BN) {
-                            "লাইক আপডেট করা যায়নি"
+                            if (errMsg.isNotBlank()) errMsg else "লাইক আপডেট করা যায়নি"
                         } else {
-                            "Could not update like"
+                            if (errMsg.isNotBlank()) errMsg else "Could not update like"
                         }
                     )
                 }

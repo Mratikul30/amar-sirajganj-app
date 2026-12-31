@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.ChatPartnerTarget
 import com.example.data.model.CommunityPost
 import com.example.data.model.PostComment
 import com.example.data.model.ProfileSummary
@@ -81,12 +82,15 @@ fun PostCommentsSheet(
     isLoading: Boolean,
     isSubmitting: Boolean,
     profilesById: Map<String, ProfileSummary> = emptyMap(),
+    currentUserId: String = "",
     currentUserName: String = "",
     currentUserAvatarUrl: String? = null,
     isCurrentUserAdmin: Boolean = false,
     onDismiss: () -> Unit,
     onRequestLogin: () -> Unit,
-    onSubmitComment: (comment: String, parentCommentId: String?) -> Unit
+    onSubmitComment: (comment: String, parentCommentId: String?) -> Unit,
+    onOpenAuthorProfile: (ChatPartnerTarget) -> Unit = {},
+    onMessageAuthor: (ChatPartnerTarget) -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val isBangla = s.language == AppLanguage.BN
@@ -194,6 +198,7 @@ fun PostCommentsSheet(
                                 FacebookCommentRow(
                                     comment = comment,
                                     profilesById = profilesById,
+                                    currentUserId = currentUserId,
                                     isReply = false,
                                     isBangla = isBangla,
                                     isLiked = likedCommentIds[comment.id] == true,
@@ -207,7 +212,9 @@ fun PostCommentsSheet(
                                         } else {
                                             replyingTo = comment
                                         }
-                                    }
+                                    },
+                                    onOpenProfile = onOpenAuthorProfile,
+                                    onMessageClick = onMessageAuthor
                                 )
 
                                 if (childReplies.isNotEmpty()) {
@@ -278,6 +285,7 @@ fun PostCommentsSheet(
                                                         FacebookCommentRow(
                                                             comment = reply,
                                                             profilesById = profilesById,
+                                                            currentUserId = currentUserId,
                                                             isReply = true,
                                                             isBangla = isBangla,
                                                             isLiked = likedCommentIds[reply.id] == true,
@@ -292,7 +300,9 @@ fun PostCommentsSheet(
                                                                 } else {
                                                                     replyingTo = comment
                                                                 }
-                                                            }
+                                                            },
+                                                            onOpenProfile = onOpenAuthorProfile,
+                                                            onMessageClick = onMessageAuthor
                                                         )
                                                     }
                                                 }
@@ -508,14 +518,25 @@ private fun isOfficialCommentAuthor(
 private fun FacebookCommentRow(
     comment: PostComment,
     profilesById: Map<String, ProfileSummary>,
+    currentUserId: String,
     isReply: Boolean,
     isBangla: Boolean,
     isLiked: Boolean,
     onToggleLike: () -> Unit,
-    onReplyClick: () -> Unit
+    onReplyClick: () -> Unit,
+    onOpenProfile: (ChatPartnerTarget) -> Unit,
+    onMessageClick: (ChatPartnerTarget) -> Unit
 ) {
     val isOfficial = isOfficialCommentAuthor(comment, profilesById)
     val displayAuthor = if (isOfficial) "আমার সিরাজগঞ্জ" else comment.authorName
+    val resolvedAvatar = profilesById[comment.userId]?.avatarUrl ?: comment.avatarUrl
+    val isOtherUser = comment.userId.isNotBlank() && comment.userId != currentUserId
+    val authorTarget = ChatPartnerTarget(
+        userId = comment.userId,
+        name = displayAuthor,
+        avatarUrl = if (isOfficial) null else resolvedAvatar,
+        isBloodContext = false
+    )
     val relativeTime = remember(comment.createdAt, isBangla) {
         formatRelativeBengaliTime(comment.createdAt, isBangla)
     }
@@ -549,17 +570,28 @@ private fun FacebookCommentRow(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (isOfficial) {
-            OfficialAppLogoCircle(
-                contentDescription = displayAuthor,
-                sizeDp = if (isReply) 28 else 36
-            )
-        } else {
-            UserAvatar(
-                name = displayAuthor,
-                avatarUrl = profilesById[comment.userId]?.avatarUrl ?: comment.avatarUrl,
-                size = if (isReply) 28.dp else 36.dp
-            )
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .then(
+                    if (isOtherUser) {
+                        Modifier.clickable { onOpenProfile(authorTarget) }
+                    } else Modifier
+                )
+                .testTag("comment_avatar_${comment.id}")
+        ) {
+            if (isOfficial) {
+                OfficialAppLogoCircle(
+                    contentDescription = displayAuthor,
+                    sizeDp = if (isReply) 28 else 36
+                )
+            } else {
+                UserAvatar(
+                    name = displayAuthor,
+                    avatarUrl = resolvedAvatar,
+                    size = if (isReply) 28.dp else 36.dp
+                )
+            }
         }
 
         Column(modifier = Modifier.weight(1f)) {
@@ -576,7 +608,15 @@ private fun FacebookCommentRow(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .then(
+                                if (isOtherUser) {
+                                    Modifier.clickable { onOpenProfile(authorTarget) }
+                                } else Modifier
+                            )
+                            .testTag("comment_author_${comment.id}")
                     ) {
                         Text(
                             text = displayAuthor,
@@ -655,6 +695,20 @@ private fun FacebookCommentRow(
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                         .testTag("reply_comment_${comment.id}")
                 )
+
+                if (isOtherUser) {
+                    Text(
+                        text = if (isBangla) "মেসেজ" else "Message",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onMessageClick(authorTarget) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .testTag("message_comment_${comment.id}")
+                    )
+                }
             }
         }
     }

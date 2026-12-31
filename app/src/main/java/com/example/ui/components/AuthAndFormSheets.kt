@@ -336,6 +336,39 @@ fun SubmitServiceSheet(
     }
     var addressOrTime by remember { mutableStateOf("") }
 
+    val isBangla = s.language == com.example.ui.i18n.AppLanguage.BN
+    val nameLabel = when (category) {
+        SubmissionCategory.HEALTH -> if (isBangla) "হাসপাতাল / ডাক্তারের নাম" else "Hospital / Doctor Name"
+        SubmissionCategory.TRANSPORT -> if (isBangla) "বাস / ট্রেন / সার্ভিসের নাম" else "Bus / Train / Service Name"
+        SubmissionCategory.PLACES -> if (isBangla) "দর্শনীয় স্থানের নাম" else "Place Name"
+        SubmissionCategory.EMERGENCY -> s.serviceNameLabel
+    }
+    val subtitleLabel = when (category) {
+        SubmissionCategory.HEALTH -> if (isBangla) "বিশেষত্ব / বিভাগ" else "Specialty / Department"
+        SubmissionCategory.TRANSPORT -> if (isBangla) "রুট" else "Route"
+        SubmissionCategory.PLACES -> if (isBangla) "ধরন" else "Type"
+        SubmissionCategory.EMERGENCY -> s.serviceSubtitleLabel
+    }
+    val subtitlePlaceholder = when (category) {
+        SubmissionCategory.HEALTH -> if (isBangla) "যেমন: মেডিসিন, শিশু, গাইনি" else "e.g., Medicine, Pediatrics, Gynecology"
+        SubmissionCategory.TRANSPORT -> if (isBangla) "যেমন: সিরাজগঞ্জ – ঢাকা" else "e.g., Sirajganj – Dhaka"
+        SubmissionCategory.PLACES -> if (isBangla) "যেমন: নদী, ঐতিহাসিক স্থান, পার্ক" else "e.g., River, Heritage, Park"
+        SubmissionCategory.EMERGENCY -> ""
+    }
+    val phoneLabel = when (category) {
+        SubmissionCategory.HEALTH -> if (isBangla) "যোগাযোগের ফোন নম্বর" else "Contact Phone Number"
+        SubmissionCategory.TRANSPORT -> if (isBangla) "কাউন্টার / বুকিং ফোন নম্বর" else "Counter / Booking Phone Number"
+        SubmissionCategory.PLACES -> if (isBangla) "তথ্য / যোগাযোগ নম্বর (ঐচ্ছিক)" else "Info / Contact Number (Optional)"
+        SubmissionCategory.EMERGENCY -> s.servicePhoneLabel
+    }
+    val addressLabel = when (category) {
+        SubmissionCategory.HEALTH -> if (isBangla) "ঠিকানা ও চেম্বারের সময়সূচি" else "Address & Chamber Hours"
+        SubmissionCategory.TRANSPORT -> if (isBangla) "ছাড়ার সময় ও কাউন্টারের ঠিকানা" else "Departure Time & Counter Address"
+        SubmissionCategory.PLACES -> if (isBangla) "অবস্থান ও যাওয়ার নির্দেশনা" else "Location & Directions"
+        SubmissionCategory.EMERGENCY -> s.serviceAddressLabel
+    }
+    val isSubmitEnabled = title.isNotBlank() && (category == SubmissionCategory.PLACES || phone.isNotBlank())
+
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
@@ -344,29 +377,21 @@ fun SubmitServiceSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = if (isAdmin) s.submitServiceTitleAdmin else s.submitServiceTitleUser,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Text(
-                        text = if (isAdmin) s.submitServiceTitleAdmin else "${s.instantPublishNote} ${s.adminOnlyEmergencyNote}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (isAdmin) s.submitServiceTitleAdmin else s.submitServiceTitleUser,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (isBangla) {
+                        "সঠিক তথ্য দিন, যা সিরাজগঞ্জবাসীর উপকারে আসবে।"
+                    } else {
+                        "Share accurate info to help Sirajganj residents."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Text(text = s.categoryLabel, style = MaterialTheme.typography.labelLarge)
@@ -384,26 +409,35 @@ fun SubmitServiceSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text(s.serviceNameLabel) },
+                label = { Text(nameLabel) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("submit_service_name_input")
             )
 
             OutlinedTextField(
                 value = subtitle,
                 onValueChange = { subtitle = it },
-                label = { Text(s.serviceSubtitleLabel) },
+                label = { Text(subtitleLabel) },
+                placeholder = if (subtitlePlaceholder.isNotEmpty()) {
+                    { Text(subtitlePlaceholder) }
+                } else null,
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("submit_service_subtitle_input")
             )
 
             OutlinedTextField(
                 value = phone,
                 onValueChange = { phone = it },
-                label = { Text(s.servicePhoneLabel) },
+                label = { Text(phoneLabel) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("submit_service_phone_input")
             )
 
             Text(text = s.upazilaLabel, style = MaterialTheme.typography.labelLarge)
@@ -421,14 +455,16 @@ fun SubmitServiceSheet(
             OutlinedTextField(
                 value = addressOrTime,
                 onValueChange = { addressOrTime = it },
-                label = { Text(s.serviceAddressLabel) },
+                label = { Text(addressLabel) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("submit_service_address_input")
             )
 
             Button(
                 onClick = { onSubmit(category, title, subtitle, phone, upazila, addressOrTime) },
-                enabled = title.isNotBlank() && phone.isNotBlank(),
+                enabled = isSubmitEnabled,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("submit_service_confirm_button")
             ) {

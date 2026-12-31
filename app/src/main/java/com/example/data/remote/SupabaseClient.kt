@@ -322,8 +322,11 @@ class SupabaseClient(
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
+                val respBody = response.body?.string().orEmpty()
                 if (response.isSuccessful) Result.success(Unit)
-                else Result.failure(IllegalStateException("সংরক্ষণ ব্যর্থ (${response.code})"))
+                else Result.failure(
+                    IllegalStateException(extractSupabaseError(respBody, "সংরক্ষণ ব্যর্থ (${response.code})"))
+                )
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -428,8 +431,11 @@ class SupabaseClient(
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
+                val respBody = response.body?.string().orEmpty()
                 if (response.isSuccessful) Result.success(Unit)
-                else Result.failure(IllegalStateException("মুছে ফেলা ব্যর্থ (${response.code})"))
+                else Result.failure(
+                    IllegalStateException(extractSupabaseError(respBody, "মুছে ফেলা ব্যর্থ (${response.code})"))
+                )
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -462,9 +468,10 @@ class SupabaseClient(
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
+                val respBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(
-                        IllegalStateException("ছবি আপলোড ব্যর্থ (${response.code})")
+                        IllegalStateException(extractSupabaseError(respBody, "ছবি আপলোড ব্যর্থ (${response.code})"))
                     )
                 }
                 val publicUrl = "${SupabaseConfig.url}/storage/v1/object/public/$bucket/$objectPath"
@@ -472,6 +479,21 @@ class SupabaseClient(
             }
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    private fun extractSupabaseError(body: String, fallback: String): String {
+        if (body.isBlank()) return fallback
+        return try {
+            val obj = JSONObject(body)
+            val msg = obj.optString("message").ifBlank { obj.optString("error") }
+                .ifBlank { obj.optString("msg") }
+                .ifBlank { obj.optString("details") }
+            if (msg.isNotBlank() && !msg.equals("null", ignoreCase = true)) {
+                "$fallback: $msg"
+            } else fallback
+        } catch (_: Exception) {
+            fallback
         }
     }
 }

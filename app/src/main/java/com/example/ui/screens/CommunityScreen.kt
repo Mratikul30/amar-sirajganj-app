@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,7 @@ fun CommunityScreen(
     onToggleSave: (String) -> Unit = {},
     onSharePost: (CommunityPost) -> Unit = {},
     onMessageAuthor: (ChatPartnerTarget) -> Unit = {},
+    onOpenAuthorProfile: (ChatPartnerTarget) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val s = LocalAppStrings.current
@@ -136,7 +138,14 @@ fun CommunityScreen(
                 val isOfficial = post.authorName.trim().equals("আমার সিরাজগঞ্জ", ignoreCase = true) ||
                     uiState.isAdminUser(post.userId)
                 val resolvedAvatar = uiState.avatarUrlFor(post.userId, post.avatarUrl)
-                val canMessage = !isOfficial && post.userId.isNotBlank() && post.userId != uiState.session?.id
+                val displayName = if (isOfficial) "আমার সিরাজগঞ্জ" else post.authorName
+                val isOtherUser = post.userId.isNotBlank() && post.userId != uiState.session?.id
+                val authorTarget = ChatPartnerTarget(
+                    userId = post.userId,
+                    name = displayName,
+                    avatarUrl = if (isOfficial) null else resolvedAvatar,
+                    isBloodContext = false
+                )
                 CommunityPostCard(
                     post = post,
                     isOfficial = isOfficial,
@@ -151,18 +160,8 @@ fun CommunityScreen(
                     onShare = { onSharePost(post) },
                     onReport = { onReportPost(post.id) },
                     onOpenComments = { onOpenComments(post) },
-                    onMessage = if (canMessage) {
-                        {
-                            onMessageAuthor(
-                                ChatPartnerTarget(
-                                    userId = post.userId,
-                                    name = post.authorName,
-                                    avatarUrl = resolvedAvatar,
-                                    isBloodContext = false
-                                )
-                            )
-                        }
-                    } else null
+                    onMessage = if (isOtherUser) { { onMessageAuthor(authorTarget) } } else null,
+                    onOpenProfile = if (isOtherUser) { { onOpenAuthorProfile(authorTarget) } } else null
                 )
             }
         }
@@ -186,7 +185,8 @@ private fun CommunityPostCard(
     onShare: () -> Unit,
     onReport: () -> Unit,
     onOpenComments: () -> Unit,
-    onMessage: (() -> Unit)? = null
+    onMessage: (() -> Unit)? = null,
+    onOpenProfile: (() -> Unit)? = null
 ) {
     val s = LocalAppStrings.current
     val showVerified = isOfficial || post.isVerified
@@ -229,7 +229,16 @@ private fun CommunityPostCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(
+                            if (onOpenProfile != null) {
+                                Modifier.clickable { onOpenProfile() }
+                            } else Modifier
+                        )
+                        .padding(vertical = 2.dp)
+                        .testTag("post_author_header_${post.id}")
                 ) {
                     if (isOfficial) {
                         OfficialAppLogoCircle(
@@ -422,8 +431,8 @@ private fun CommunityPostCard(
                 }
             }
 
-            // Secondary Row ONLY on non-official user posts: Message Author & Report
-            if (!isOfficial) {
+            // Secondary Row: Message Author (for any non-self post) & Report (non-official only)
+            if (onMessage != null || !isOfficial) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -457,7 +466,7 @@ private fun CommunityPostCard(
                                 )
                             }
                         }
-                        if (post.reportCount > 0) {
+                        if (!isOfficial && post.reportCount > 0) {
                             Text(
                                 text = "${post.reportCount}/3",
                                 style = MaterialTheme.typography.labelSmall,
@@ -466,35 +475,37 @@ private fun CommunityPostCard(
                         }
                     }
 
-                    TextButton(
-                        onClick = onReport,
-                        enabled = !alreadyReported,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("report_post_${post.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Flag,
-                            contentDescription = null,
-                            tint = if (alreadyReported) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                EmergencyRed.copy(alpha = 0.85f)
-                            },
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (alreadyReported) s.reportedLabel else s.reportButton,
-                            color = if (alreadyReported) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                EmergencyRed.copy(alpha = 0.85f)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1
-                        )
+                    if (!isOfficial) {
+                        TextButton(
+                            onClick = onReport,
+                            enabled = !alreadyReported,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("report_post_${post.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Flag,
+                                contentDescription = null,
+                                tint = if (alreadyReported) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    EmergencyRed.copy(alpha = 0.85f)
+                                },
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (alreadyReported) s.reportedLabel else s.reportButton,
+                                color = if (alreadyReported) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    EmergencyRed.copy(alpha = 0.85f)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

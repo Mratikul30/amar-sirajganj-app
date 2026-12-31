@@ -364,14 +364,19 @@ class DirectoryApi(
     }
 
     suspend fun publishCommunityPost(post: CommunityPost, accessToken: String): Result<Unit> {
-        if (!supabase.isConfigured || accessToken.isBlank()) return Result.success(Unit)
+        if (!supabase.isConfigured || accessToken.isBlank()) {
+            return Result.failure(IllegalStateException("লগইন করে চেষ্টা করুন"))
+        }
+        val cleanImageUrl = post.photoUrl?.trim()?.takeIf {
+            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+        }
         val payload = JSONObject()
             .put("user_id", post.userId)
             .put("author_name", post.authorName)
             .put("upazila", post.upazila)
             .put("title", post.title)
             .put("content", post.content)
-            .put("photo_url", post.photoUrl ?: JSONObject.NULL)
+            .put("image_url", cleanImageUrl ?: JSONObject.NULL)
             .put("report_count", 0)
             .put("is_hidden", false)
         return supabase.insertRow("community_posts", payload, accessToken)
@@ -404,19 +409,22 @@ class DirectoryApi(
         if (!supabase.isConfigured || accessToken.isBlank()) {
             return Result.failure(IllegalStateException("লগইন করে চেষ্টা করুন"))
         }
-        val basePayload = JSONObject()
+        val trimmed = comment.comment.trim()
+        val effectiveAuthor = if (comment.userId == com.example.data.model.SirajganjConstants.OFFICIAL_ADMIN_USER_ID) {
+            "আমার সিরাজগঞ্জ"
+        } else {
+            comment.authorName.trim()
+        }
+        val payload = JSONObject()
             .put("post_id", comment.postId)
             .put("user_id", comment.userId)
-            .put("author_name", comment.authorName)
+            .put("author_name", effectiveAuthor)
+            .put("body", trimmed)
+            .put("content", trimmed)
         if (!comment.parentCommentId.isNullOrBlank()) {
-            basePayload.put("parent_comment_id", comment.parentCommentId)
+            payload.put("parent_comment_id", comment.parentCommentId)
         }
-        val bodyPayload = JSONObject(basePayload.toString()).put("body", comment.comment)
-        val firstTry = supabase.insertRow("post_comments", bodyPayload, accessToken)
-        if (firstTry.isSuccess) return firstTry
-
-        val commentPayload = JSONObject(basePayload.toString()).put("comment", comment.comment)
-        return supabase.insertRow("post_comments", commentPayload, accessToken)
+        return supabase.insertRow("post_comments", payload, accessToken)
     }
 
     suspend fun addPostLike(postId: String, userId: String, accessToken: String): Result<Unit> {

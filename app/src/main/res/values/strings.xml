@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Amar Sirajganj</string>
+    <string name="app_tagline">আমাদের শহর, আমাদের গর্ব</string>
+    <string name="search_placeholder">খুঁজুন (ডাক্তার, থানা, বাস, ব্লাড...)</string>
+    <string name="all_upazilas">সব উপজেলা</string>
+    <string name="nav_home">হোম</string>
+    <string name="nav_blood">ব্লাড</string>
+    <string name="nav_transport">যাতায়াত</string>
+    <string name="nav_profile">প্রোফাইল</string>
+    <string name="call_now">কল করুন</string>
+    <string name="open_map">ম্যাপ দেখুন</string>
+    <string name="become_donor">ডোনার হিসেবে যুক্ত হোন</string>
+    <string name="empty_state_title">কোনো তথ্য পাওয়া যায়নি</string>
+    <string name="empty_state_subtitle">অন্য উপজেলা বা ভিন্ন শব্দ দিয়ে আবার চেষ্টা করুন।</string>
+</resources>

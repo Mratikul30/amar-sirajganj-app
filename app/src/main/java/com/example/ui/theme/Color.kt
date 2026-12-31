@@ -1,0 +1,92 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Shared Semantic Accents
+// Soft Red ONLY for emergency call actions / urgent blood actions
+val EmergencyRed = Color(0xFFDC2626)
+val EmergencyRedSoft = Color(0xFFFEE2E2)
+val EmergencyRedDark = Color(0xFF991B1B)
+
+val EmeraldSuccess = Color(0xFF059669)
+val EmeraldSuccessSoft = Color(0xFFD1FAE5)
+val HeritageAmber = Color(0xFFB45309)
+val HeritageAmberSoft = Color(0xFFFEF3C7)
+val TransportIndigo = Color(0xFF1D4ED8)
+val TransportIndigoSoft = Color(0xFFDBEAFE)
+val StarGold = Color(0xFFF59E0B)
+
+// Neutral Light Surfaces
+val WarmOffWhite = Color(0xFFF8FAFC)
+val CrispWhite = Color(0xFFFFFFFF)
+val SoftSlateSurface = Color(0xFFF1F5F9)
+val SlateBorder = Color(0xFFE2E8F0)
+val InkPrimary = Color(0xFF0F172A)
+val InkSecondary = Color(0xFF475569)
+val InkMuted = Color(0xFF64748B)
+
+// Legacy aliases kept for direct compatibility
+val RiverTealPrimary = Color(0xFF0F766E)
+val RiverTealDark = Color(0xFF115E59)
+val RiverTealDeep = Color(0xFF0A4D48)
+val RiverTealSoft = Color(0xFFCCFBF1)
+val RiverTealContainer = Color(0xFFE6F4F2)
+val RiverTealOnContainer = Color(0xFF0B3B37)
+
+// Theme 1: Jamuna Teal (#0F766E)
+val TealPrimaryLight = Color(0xFF0F766E)
+val TealSecondaryLight = Color(0xFF115E59)
+val TealContainerLight = Color(0xFFE6F4F2)
+val TealOnContainerLight = Color(0xFF0B3B37)
+val TealPrimaryDark = Color(0xFF2DD4BF)
+val TealOnPrimaryDark = Color(0xFF042F2E)
+val TealContainerDark = Color(0xFF134E4A)
+val TealBgDark = Color(0xFF0B1415)
+val TealSurfaceDark = Color(0xFF111E20)
+val TealSurfaceVarDark = Color(0xFF1A2B2E)
+val TealBorderDark = Color(0xFF284044)
+
+// Theme 2: Bengal Emerald (#15803D)
+val EmeraldPrimaryLight = Color(0xFF15803D)
+val EmeraldSecondaryLight = Color(0xFF166534)
+val EmeraldContainerLight = Color(0xFFE8F5EC)
+val EmeraldOnContainerLight = Color(0xFF052E16)
+val EmeraldPrimaryDark = Color(0xFF4ADE80)
+val EmeraldOnPrimaryDark = Color(0xFF052E16)
+val EmeraldContainerDark = Color(0xFF14532D)
+val EmeraldBgDark = Color(0xFF0B150E)
+val EmeraldSurfaceDark = Color(0xFF112016)
+val EmeraldSurfaceVarDark = Color(0xFF1A2E20)
+val EmeraldBorderDark = Color(0xFF284432)
+
+// Theme 3: Sky Blue (#1D4ED8)
+val BluePrimaryLight = Color(0xFF1D4ED8)
+val BlueSecondaryLight = Color(0xFF1E40AF)
+val BlueContainerLight = Color(0xFFE8F0FE)
+val BlueOnContainerLight = Color(0xFF172554)
+val BluePrimaryDark = Color(0xFF60A5FA)
+val BlueOnPrimaryDark = Color(0xFF0C1A40)
+val BlueContainerDark = Color(0xFF1E3A8A)
+val BlueBgDark = Color(0xFF0B111C)
+val BlueSurfaceDark = Color(0xFF111A29)
+val BlueSurfaceVarDark = Color(0xFF1B273C)
+val BlueBorderDark = Color(0xFF2B3D5B)
+
+// Theme 4: Golden Sunset (#B45309)
+val SunsetPrimaryLight = Color(0xFFB45309)
+val SunsetSecondaryLight = Color(0xFF92400E)
+val SunsetContainerLight = Color(0xFFFEF3C7)
+val SunsetOnContainerLight = Color(0xFF451A03)
+val SunsetPrimaryDark = Color(0xFFFBBF24)
+val SunsetOnPrimaryDark = Color(0xFF451A03)
+val SunsetContainerDark = Color(0xFF78350F)
+val SunsetBgDark = Color(0xFF15100B)
+val SunsetSurfaceDark = Color(0xFF201811)
+val SunsetSurfaceVarDark = Color(0xFF2E2218)
+val SunsetBorderDark = Color(0xFF473626)
+
+// Shared Dark Neutrals
+val DarkInk = Color(0xFFF1F5F9)
+val DarkInkSecondary = Color(0xFFCBD5E1)
+val DarkEmergency = Color(0xFFF87171)
+val DarkEmergencyContainer = Color(0xFF450A0A)

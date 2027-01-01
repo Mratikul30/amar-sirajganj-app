@@ -447,7 +447,9 @@ fun AmarSirajganjApp(
                         }
 
                         uiState.activePostDetail?.let { detailPost ->
-                            val isOfficialPost = detailPost.authorName.trim().equals("আমার সিরাজগঞ্জ", ignoreCase = true) ||
+                            val isOfficialPost = detailPost.isOfficial ||
+                                detailPost.userId == com.example.data.model.SirajganjConstants.OFFICIAL_ADMIN_USER_ID ||
+                                detailPost.authorName.trim().equals("আমার সিরাজগঞ্জ", ignoreCase = true) ||
                                 uiState.isAdminUser(detailPost.userId)
                             PostDetailSheet(
                                 post = detailPost,
@@ -495,6 +497,7 @@ fun AmarSirajganjApp(
 
                         uiState.activeUserProfile?.let { target ->
                             val isOfficialProfile = target.userId == com.example.data.model.SirajganjConstants.OFFICIAL_ADMIN_USER_ID ||
+                                target.name.trim().equals("আমার সিরাজগঞ্জ", ignoreCase = true) ||
                                 uiState.isAdminUser(target.userId)
                             val profileBio = uiState.profilesById[target.userId]?.bio
                             UserProfileSheet(

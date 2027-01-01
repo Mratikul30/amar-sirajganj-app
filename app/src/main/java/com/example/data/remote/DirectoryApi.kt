@@ -57,6 +57,20 @@ class DirectoryApi(
     val isLiveBackendConnected: Boolean
         get() = supabase.isConfigured
 
+    val currentAccessToken: String
+        get() = supabase.currentAccessToken
+
+    val currentRefreshToken: String
+        get() = supabase.currentRefreshToken
+
+    fun setSessionTokens(accessToken: String, refreshToken: String) =
+        supabase.setSessionTokens(accessToken, refreshToken)
+
+    fun clearSessionTokens() = supabase.clearSessionTokens()
+
+    fun setTokenRefreshListener(listener: (suspend (accessToken: String, refreshToken: String) -> Unit)?) =
+        supabase.setTokenRefreshListener(listener)
+
     suspend fun loadDirectoryBundle(session: UserSession? = null): DirectoryBundle {
         if (!supabase.isConfigured) {
             return demoBundle()
@@ -175,7 +189,7 @@ class DirectoryApi(
         avatarUrl: String? = null,
         bio: String? = null,
         accessToken: String
-    ): Result<Unit> = supabase.updateProfile(userId, fullName, avatarUrl, bio, accessToken)
+    ): Result<ProfileDetails?> = supabase.updateProfile(userId, fullName, avatarUrl, bio, accessToken)
 
     suspend fun fetchProfilesMap(accessToken: String? = null): Map<String, ProfileSummary> {
         if (!supabase.isConfigured) return emptyMap()
@@ -394,6 +408,15 @@ class DirectoryApi(
             .put("reporter_id", reporterUserId)
             .put("reason", reason)
         return supabase.insertRow("post_reports", payload, accessToken)
+    }
+
+    suspend fun fetchCommunityPosts(accessToken: String? = null): Result<List<CommunityPost>> {
+        if (!supabase.isConfigured) return Result.success(DemoDataProvider.communityPosts)
+        return supabase.fetchTable(
+            "community_posts",
+            "select=*&is_hidden=eq.false&order=created_at.desc",
+            accessToken
+        ).map(::parseCommunityPosts)
     }
 
     suspend fun fetchPostComments(postId: String, accessToken: String? = null): Result<List<PostComment>> {
@@ -739,10 +762,14 @@ class DirectoryApi(
             val createdAt = o.safeString("created_at").ifBlank { "সম্প্রতি" }
             val upazila = o.safeString("upazila").ifBlank { "সিরাজগঞ্জ সদর" }
             val isVerified = o.optBoolean("is_verified", false)
+            val userId = o.safeString("user_id")
+            val isOfficial = o.optBoolean("is_official", false) ||
+                userId == com.example.data.model.SirajganjConstants.OFFICIAL_ADMIN_USER_ID ||
+                author.equals("আমার সিরাজগঞ্জ", ignoreCase = true)
             add(
                 CommunityPost(
                     id = o.safeString("id").ifBlank { "cp-$i" },
-                    userId = o.safeString("user_id"),
+                    userId = userId,
                     authorName = author,
                     upazila = upazila,
                     title = title,
@@ -753,6 +780,7 @@ class DirectoryApi(
                     reportCount = o.optInt("report_count", 0),
                     isHidden = isHidden,
                     isVerified = isVerified,
+                    isOfficial = isOfficial,
                     isDemo = false
                 )
             )
@@ -765,16 +793,22 @@ class DirectoryApi(
             val postId = o.safeString("post_id")
             val body = o.safeString("body", "content", "comment")
             if (postId.isBlank() || body.isBlank()) continue
+            val userId = o.safeString("user_id")
+            val authorName = o.safeString("author_name").ifBlank { "নাগরিক" }
+            val isOfficial = o.optBoolean("is_official", false) ||
+                userId == com.example.data.model.SirajganjConstants.OFFICIAL_ADMIN_USER_ID ||
+                authorName.equals("আমার সিরাজগঞ্জ", ignoreCase = true)
             add(
                 PostComment(
                     id = o.safeString("id").ifBlank { "pcm-$i" },
                     postId = postId,
-                    userId = o.safeString("user_id"),
-                    authorName = o.safeString("author_name").ifBlank { "নাগরিক" },
+                    userId = userId,
+                    authorName = authorName,
                     avatarUrl = o.safeNullableString("avatar_url"),
                     comment = body,
                     parentCommentId = o.safeNullableString("parent_comment_id"),
-                    createdAt = o.safeString("created_at").ifBlank { "সম্প্রতি" }
+                    createdAt = o.safeString("created_at").ifBlank { "সম্প্রতি" },
+                    isOfficial = isOfficial
                 )
             )
         }

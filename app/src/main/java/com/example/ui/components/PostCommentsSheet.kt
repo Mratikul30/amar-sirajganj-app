@@ -510,7 +510,8 @@ fun PostCommentsSheet(
 private fun isOfficialCommentAuthor(
     comment: PostComment,
     profilesById: Map<String, ProfileSummary>
-): Boolean = comment.userId == SirajganjConstants.OFFICIAL_ADMIN_USER_ID ||
+): Boolean = comment.isOfficial ||
+    comment.userId == SirajganjConstants.OFFICIAL_ADMIN_USER_ID ||
     comment.authorName.trim().equals("আমার সিরাজগঞ্জ", ignoreCase = true) ||
     profilesById[comment.userId]?.role.equals("admin", ignoreCase = true)
 
@@ -696,7 +697,7 @@ private fun FacebookCommentRow(
                         .testTag("reply_comment_${comment.id}")
                 )
 
-                if (isOtherUser) {
+                if (!isOfficial && isOtherUser) {
                     Text(
                         text = if (isBangla) "মেসেজ" else "Message",
                         style = MaterialTheme.typography.labelSmall,

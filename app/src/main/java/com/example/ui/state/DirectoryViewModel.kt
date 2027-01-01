@@ -362,6 +362,15 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
     val uiState: StateFlow<DirectoryUiState> = _uiState.asStateFlow()
 
     init {
+        api.setTokenRefreshListener { newAccess, newRefresh ->
+            val current = _uiState.value.session ?: return@setTokenRefreshListener
+            val updated = current.copy(accessToken = newAccess, refreshToken = newRefresh)
+            sessionStore.saveSession(updated)
+            _uiState.update { state ->
+                if (state.session?.id == current.id) state.copy(session = updated) else state
+            }
+            realtimeClient.connect(newAccess)
+        }
         observeRealtimeMessages()
         initialize()
     }
@@ -470,14 +479,25 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
             }
             delay(320)
 
+            // Seed Supabase client with saved tokens BEFORE any authenticated request
+            if (savedSession != null && savedSession.accessToken.isNotBlank()) {
+                api.setSessionTokens(savedSession.accessToken, savedSession.refreshToken)
+            } else {
+                api.clearSessionTokens()
+            }
+
             // Refresh role, name, avatar & bio silently in background
             val verifiedSession = if (savedSession != null && api.isLiveBackendConnected && savedSession.accessToken.isNotBlank()) {
                 val fresh = api.refreshProfileFullDetails(savedSession.id, savedSession.accessToken)
+                val latestAccess = api.currentAccessToken.ifBlank { savedSession.accessToken }
+                val latestRefresh = api.currentRefreshToken.ifBlank { savedSession.refreshToken }
                 savedSession.copy(
                     role = fresh.role,
                     displayName = fresh.fullName.ifBlank { savedSession.displayName },
                     avatarUrl = fresh.avatarUrl ?: savedSession.avatarUrl,
-                    bio = fresh.bio ?: savedSession.bio
+                    bio = fresh.bio ?: savedSession.bio,
+                    accessToken = latestAccess,
+                    refreshToken = latestRefresh
                 ).also { sessionStore.saveSession(it) }
             } else {
                 savedSession
@@ -795,6 +815,7 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
     fun isLiveBackendConnected(): Boolean = api.isLiveBackendConnected
 
     private suspend fun completeSignIn(session: UserSession) {
+        api.setSessionTokens(session.accessToken, session.refreshToken)
         sessionStore.saveSession(session)
         var chatTargetToOpen: ChatPartnerTarget? = null
         var shouldOpenInbox = false
@@ -840,6 +861,7 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun signOut() {
+        api.clearSessionTokens()
         realtimeClient.disconnect()
         chatPollingJob?.cancel()
         chatPollingJob = null
@@ -894,23 +916,32 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                 accessToken = session.accessToken
             )
             if (result.isSuccess) {
-                val updated = session.copy(
-                    displayName = trimmedName,
-                    bio = trimmedBio.ifBlank { null }
+                val serverProfile = result.getOrNull()
+                val latestSession = _uiState.value.session ?: session
+                val updated = latestSession.copy(
+                    displayName = serverProfile?.fullName?.takeIf { it.isNotBlank() } ?: trimmedName,
+                    bio = if (serverProfile != null) serverProfile.bio else trimmedBio.ifBlank { null },
+                    avatarUrl = serverProfile?.avatarUrl ?: latestSession.avatarUrl,
+                    accessToken = api.currentAccessToken.ifBlank { latestSession.accessToken },
+                    refreshToken = api.currentRefreshToken.ifBlank { latestSession.refreshToken }
                 )
                 sessionStore.saveSession(updated)
+                val refreshedProfiles = runCatching {
+                    api.fetchProfilesMap(updated.accessToken)
+                }.getOrDefault(emptyMap())
                 _uiState.update { current ->
+                    val mergedProfiles = current.profilesById + refreshedProfiles + (
+                        updated.id to ProfileSummary(
+                            id = updated.id,
+                            fullName = updated.displayName,
+                            avatarUrl = updated.avatarUrl,
+                            role = if (updated.role == UserRole.ADMIN) "admin" else "user",
+                            bio = updated.bio
+                        )
+                    )
                     current.copy(
                         session = updated,
-                        profilesById = current.profilesById + (
-                            updated.id to ProfileSummary(
-                                id = updated.id,
-                                fullName = updated.displayName,
-                                avatarUrl = updated.avatarUrl,
-                                role = if (updated.role == UserRole.ADMIN) "admin" else "user",
-                                bio = updated.bio
-                            )
-                        ),
+                        profilesById = mergedProfiles,
                         isUpdatingProfile = false,
                         showEditNameDialog = false,
                         snackbarMessage = if (current.language == AppLanguage.BN) {
@@ -921,13 +952,14 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
             } else {
+                val errMsg = result.exceptionOrNull()?.message.orEmpty()
                 _uiState.update { current ->
                     current.copy(
                         isUpdatingProfile = false,
                         snackbarMessage = if (current.language == AppLanguage.BN) {
-                            "প্রোফাইল হালনাগাদ ব্যর্থ হয়েছে"
+                            if (errMsg.isNotBlank()) errMsg else "প্রোফাইল হালনাগাদ ব্যর্থ হয়েছে"
                         } else {
-                            "Could not update profile"
+                            if (errMsg.isNotBlank()) errMsg else "Could not update profile"
                         }
                     )
                 }
@@ -945,13 +977,14 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
             )
             val bytes = compressed.getOrNull()?.bytes
             if (bytes == null) {
+                val errDetail = compressed.exceptionOrNull()?.message.orEmpty()
                 _uiState.update { current ->
                     current.copy(
                         isUpdatingProfile = false,
                         snackbarMessage = if (current.language == AppLanguage.BN) {
-                            "ছবি প্রসেস করতে সমস্যা হয়েছে"
+                            "ছবি প্রসেস করতে সমস্যা হয়েছে $errDetail".trim()
                         } else {
-                            "Could not process image"
+                            "Could not process image $errDetail".trim()
                         }
                     )
                 }
@@ -961,13 +994,14 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
             val uploadRes = api.uploadPostImage(objectPath, bytes, session.accessToken)
             val publicUrl = uploadRes.getOrNull()
             if (publicUrl.isNullOrBlank()) {
+                val errMsg = uploadRes.exceptionOrNull()?.message.orEmpty()
                 _uiState.update { current ->
                     current.copy(
                         isUpdatingProfile = false,
                         snackbarMessage = if (current.language == AppLanguage.BN) {
-                            "প্রোফাইল ছবি আপলোড ব্যর্থ হয়েছে"
+                            if (errMsg.isNotBlank()) errMsg else "প্রোফাইল ছবি আপলোড ব্যর্থ হয়েছে"
                         } else {
-                            "Failed to upload profile photo"
+                            if (errMsg.isNotBlank()) errMsg else "Failed to upload profile photo"
                         }
                     )
                 }
@@ -977,10 +1011,18 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                 userId = session.id,
                 fullName = null,
                 avatarUrl = publicUrl,
-                accessToken = session.accessToken
+                accessToken = api.currentAccessToken.ifBlank { session.accessToken }
             )
             if (saveRes.isSuccess) {
-                val updated = session.copy(avatarUrl = publicUrl)
+                val serverProfile = saveRes.getOrNull()
+                val latestSession = _uiState.value.session ?: session
+                val updated = latestSession.copy(
+                    avatarUrl = serverProfile?.avatarUrl ?: publicUrl,
+                    displayName = serverProfile?.fullName?.takeIf { it.isNotBlank() } ?: latestSession.displayName,
+                    bio = serverProfile?.bio ?: latestSession.bio,
+                    accessToken = api.currentAccessToken.ifBlank { latestSession.accessToken },
+                    refreshToken = api.currentRefreshToken.ifBlank { latestSession.refreshToken }
+                )
                 sessionStore.saveSession(updated)
                 _uiState.update { current ->
                     current.copy(
@@ -1003,13 +1045,14 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
             } else {
+                val errMsg = saveRes.exceptionOrNull()?.message.orEmpty()
                 _uiState.update { current ->
                     current.copy(
                         isUpdatingProfile = false,
                         snackbarMessage = if (current.language == AppLanguage.BN) {
-                            "প্রোফাইল সংরক্ষণ ব্যর্থ হয়েছে"
+                            if (errMsg.isNotBlank()) errMsg else "প্রোফাইল সংরক্ষণ ব্যর্থ হয়েছে"
                         } else {
-                            "Could not save profile photo"
+                            if (errMsg.isNotBlank()) errMsg else "Could not save profile photo"
                         }
                     )
                 }
@@ -1137,14 +1180,15 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                     _uiState.update { it.copy(isSendingMessage = false) }
                 }
             } else {
+                val errMsg = res.exceptionOrNull()?.message.orEmpty()
                 _uiState.update { current ->
                     current.copy(
                         isSendingMessage = false,
                         chatMessages = current.chatMessages.filterNot { it.id == tempId },
                         snackbarMessage = if (current.language == AppLanguage.BN) {
-                            "মেসেজ পাঠানো যায়নি"
+                            if (errMsg.isNotBlank()) errMsg else "মেসেজ পাঠানো যায়নি"
                         } else {
-                            "Could not send message"
+                            if (errMsg.isNotBlank()) errMsg else "Could not send message"
                         }
                     )
                 }
@@ -1245,10 +1289,12 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                 }.format(java.util.Date()),
                 reportCount = 0,
                 isHidden = false,
+                isOfficial = isAdminPost,
                 isDemo = false
             )
 
-            val publishRes = api.publishCommunityPost(post, session.accessToken)
+            val publishToken = api.currentAccessToken.ifBlank { session.accessToken }
+            val publishRes = api.publishCommunityPost(post, publishToken)
             if (publishRes.isFailure) {
                 val errMsg = publishRes.exceptionOrNull()?.message.orEmpty()
                 _uiState.update {
@@ -1264,11 +1310,18 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                 return@launch
             }
 
+            // Immediately refresh the feed from Supabase so the real server row & uploaded image_url display
+            val latestToken = api.currentAccessToken.ifBlank { session.accessToken }
+            val refreshedPosts = api.fetchCommunityPosts(latestToken).getOrNull()
             _uiState.update { current ->
                 current.copy(
                     isPublishingPost = false,
                     showPostComposerSheet = false,
-                    communityPosts = listOf(post) + current.communityPosts,
+                    communityPosts = if (!refreshedPosts.isNullOrEmpty()) {
+                        refreshedPosts
+                    } else {
+                        listOf(post) + current.communityPosts
+                    },
                     snackbarMessage = if (current.language == AppLanguage.BN) {
                         "পোস্ট তাৎক্ষণিকভাবে প্রকাশিত হয়েছে$compressionNote"
                     } else {
@@ -1291,8 +1344,14 @@ class DirectoryViewModel(application: Application) : AndroidViewModel(applicatio
                         isLoadingComments = false
                     )
                 }
-            }.onFailure {
-                _uiState.update { it.copy(isLoadingComments = false) }
+            }.onFailure { err ->
+                val errMsg = err.message.orEmpty()
+                _uiState.update { current ->
+                    current.copy(
+                        isLoadingComments = false,
+                        snackbarMessage = if (errMsg.isNotBlank()) errMsg else null
+                    )
+                }
             }
         }
     }

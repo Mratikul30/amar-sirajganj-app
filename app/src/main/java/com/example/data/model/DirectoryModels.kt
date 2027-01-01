@@ -146,6 +146,7 @@ data class CommunityPost(
     val reportCount: Int = 0,
     val isHidden: Boolean = false,
     val isVerified: Boolean = false,
+    val isOfficial: Boolean = false,
     val isDemo: Boolean = true
 )
 
@@ -170,7 +171,8 @@ data class PostComment(
     val avatarUrl: String? = null,
     val comment: String,
     val parentCommentId: String? = null,
-    val createdAt: String
+    val createdAt: String,
+    val isOfficial: Boolean = false
 )
 
 data class ProfileSummary(
@@ -310,6 +312,7 @@ data class UserSession(
     val displayName: String,
     val role: UserRole,
     val accessToken: String = "",
+    val refreshToken: String = "",
     val avatarUrl: String? = null,
     val bio: String? = null,
     val isDemoSession: Boolean = false

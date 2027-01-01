@@ -135,11 +135,14 @@ fun CommunityScreen(
             }
         } else {
             items(uiState.filteredCommunityPosts, key = { it.id }) { post ->
-                val isOfficial = post.authorName.trim().equals("আমার সিরাজগঞ্জ", ignoreCase = true) ||
+                val isOfficial = post.isOfficial ||
+                    post.userId == com.example.data.model.SirajganjConstants.OFFICIAL_ADMIN_USER_ID ||
+                    post.authorName.trim().equals("আমার সিরাজগঞ্জ", ignoreCase = true) ||
                     uiState.isAdminUser(post.userId)
                 val resolvedAvatar = uiState.avatarUrlFor(post.userId, post.avatarUrl)
                 val displayName = if (isOfficial) "আমার সিরাজগঞ্জ" else post.authorName
                 val isOtherUser = post.userId.isNotBlank() && post.userId != uiState.session?.id
+                val canMessage = !isOfficial && isOtherUser
                 val authorTarget = ChatPartnerTarget(
                     userId = post.userId,
                     name = displayName,
@@ -160,7 +163,7 @@ fun CommunityScreen(
                     onShare = { onSharePost(post) },
                     onReport = { onReportPost(post.id) },
                     onOpenComments = { onOpenComments(post) },
-                    onMessage = if (isOtherUser) { { onMessageAuthor(authorTarget) } } else null,
+                    onMessage = if (canMessage) { { onMessageAuthor(authorTarget) } } else null,
                     onOpenProfile = if (isOtherUser) { { onOpenAuthorProfile(authorTarget) } } else null
                 )
             }
